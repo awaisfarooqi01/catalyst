@@ -1,0 +1,62 @@
+---
+description: Conventions for documentation, ADRs, diagnostic rules, compatibility data, and fixtures.
+globs: docs/**/*.md,data/**/*.yaml,data/**/*.yml,fixtures/**,*.md
+alwaysApply: false
+---
+
+# Documentation and data
+
+Until Phase 4, documentation **is** the product. Data (`data/rules/`, `data/compatibility/`) is reviewed as
+rigorously as code — a wrong entry silently misdirects every user who hits that path.
+
+## Documentation register
+
+- **State the cost of every decision.** A section with only upsides gets rewritten. Existing docs all carry a
+  "Negative" or "What we pay" section — match that.
+- **Concrete over generic.** Real versions (`Expo 55`, `AGP 8.7.3`, `JDK 17`), real error strings
+  (`Unsupported class file major version 67`), real paths. Never "e.g. some tool".
+- Lead with the conclusion; support it after.
+- Tables for comparisons, ASCII diagrams for structure, fenced blocks for anything typed.
+- Relative cross-links, and **verify they resolve** before finishing.
+- No marketing voice. No emoji in body text. No "seamless", "revolutionary", "magical" as claims.
+- **Never soften a stated limitation.** "Catalyst cannot install Xcode" must not become "Catalyst streamlines
+  Xcode setup". Honesty about limits is a documented feature (`docs/VISION.md`).
+
+## ADRs
+
+Format: Context · Decision · Consequences (positive **and** negative) · Alternatives considered.
+
+- **Immutable once accepted.** To change a decision, write a new numbered ADR that supersedes it and update the
+  status line in `docs/adr/README.md`. Never edit history.
+- Write one when a decision is expensive to reverse, will be questioned later, or was contested. Not for routine
+  choices.
+- Alternatives must be represented fairly, including why a genuinely competitive option lost.
+
+## Diagnostic rules — `data/rules/*.yaml`
+
+Every rule requires:
+
+- [ ] At least one **positive** and one **negative** fixture (the negative catches over-broad matching)
+- [ ] Explanation in plain language: what happened, why, and **whether the user's code is at fault**
+- [ ] Confidence justified by *corroborating context*, not pattern-matching alone. A rule matching only a generic
+      string (`BUILD FAILED`) may not exceed `0.5`.
+- [ ] Repair, if any, is a typed `RepairAction` with a correct risk level — `Safe` · `Destructive` · `Irreversible`
+- [ ] Stable id `<domain>/<kebab-slug>` — permanent once released, it appears in user bug reports
+
+A confidently wrong diagnosis is worse than no diagnosis. Schema and examples: `docs/ERROR_ENGINE.md`.
+
+## Compatibility data — `data/compatibility/*.yaml`
+
+Changes require **either** a `verified` CI result **or** a cited upstream source. "It works on my machine" is not
+accepted. Entries without verification are flagged `unverified` and resolve at lower confidence.
+See `docs/COMPATIBILITY.md`.
+
+## Fixtures — `fixtures/**`
+
+Always redacted. No real usernames, home paths, tokens, emails, or hostnames. CI scans for these shapes and fails
+the build. Name as `fixtures/<domain>/<rule-slug>[-N].log`.
+
+## Repairs never become scripts
+
+Nothing in `data/` may express an arbitrary shell command. Repairs select from typed actions with validated
+parameters. There is no `Step::RunShellScript`, and no documentation should suggest `curl | sh`.

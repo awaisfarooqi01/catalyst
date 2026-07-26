@@ -1,0 +1,62 @@
+---
+description: UI conventions — React/TS/Tailwind, engine state vs local state, accessibility gate.
+globs: apps/ui/**/*.ts,apps/ui/**/*.tsx,apps/ui/**/*.css
+alwaysApply: false
+---
+
+# UI
+
+React 19 + TypeScript (strict) + Tailwind + Radix primitives + Vite + TanStack Query + Zustand.
+Rationale: `docs/adr/0011-monorepo-and-frontend.md`.
+
+## The UI owns almost no state
+
+Toolchain status, project facts, plans, build progress, and history all live in the Rust engine. The UI is a view
+over streamed engine state.
+
+| State | Use |
+|---|---|
+| Anything the engine owns | **TanStack Query** over the Tauri IPC boundary |
+| Selected tab, panel sizes, modal stack, log filters | **Zustand** |
+| Live build progress and log lines | Tauri event channel → bounded local buffer, **not** the query cache |
+
+**Never copy engine data into a Zustand store** — it goes stale immediately. The rule: *if the engine owns it,
+Query; if only this window cares, Zustand.*
+
+Types come from `apps/ui/src/engine/bindings.ts`, which is **generated from Rust types and committed**. Do not
+hand-edit it; CI fails if regeneration produces a diff.
+
+## Accessibility is a merge gate, not polish
+
+`docs/MVP.md` gates the release on this. A UI change that regresses any of the following is rejected:
+
+- Full keyboard navigation, visible focus indicators, logical tab order
+- Screen-reader labels on every interactive element
+- WCAG AA contrast in both light and dark themes
+- `prefers-reduced-motion` respected
+
+Use Radix primitives for dialogs, menus, tooltips, and popovers. Hand-rolled versions reliably fail the above.
+
+## Presenting failures
+
+Diagnosis UI follows `docs/ERROR_ENGINE.md §5`:
+
+1. **Explanation first**, in plain language — say whether the user's code is at fault
+2. Evidence second
+3. **Full log always exactly one click away** — never buried, never truncated
+4. Confidence shown; below 0.6 render as "possible cause" and disable one-click repair
+5. AI-sourced diagnoses visibly labelled as such
+6. A "wrong diagnosis?" report affordance on every diagnosis
+
+Never render a mutating action without a plan preview showing what will change, download size, and reversibility.
+
+## Honest affordances
+
+If `BuildTarget::supports()` returns `RequiresHost` or `Unsupported`, render the explanation — never a button that
+will fail. Example: "Build IPA" on Windows offers EAS delegation and says why.
+
+## Style
+
+`strict: true`, no `any`, no non-null `!` without a comment. Function components. Tailwind utilities; extract a
+component rather than a `@apply` soup. Tests: Vitest + Testing Library for logic-bearing components; Playwright
+E2E runs against a **fake engine** replaying recorded event streams, so no Android SDK is needed.

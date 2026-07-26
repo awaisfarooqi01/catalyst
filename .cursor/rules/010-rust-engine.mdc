@@ -1,0 +1,65 @@
+---
+description: Rust engine conventions — ports, purity, plan/apply, crate boundaries.
+globs: crates/**/*.rs,crates/**/Cargo.toml
+alwaysApply: false
+---
+
+# Rust engine
+
+Applies to `crates/**`. Architecture: `docs/ARCHITECTURE.md`. Layout and dependency rules:
+`docs/PROJECT_STRUCTURE.md`.
+
+## Crate boundaries — enforced in CI
+
+```
+ports ◀── everything          ports has NO internal dependencies
+ports ◀── adapters · testkit · store ◀── plugin-api ◀── toolchains
+                                             ▲  └── diagnostics · ai · plugin-*
+                                             └────────── core ──▶ cli · app
+```
+
+- `catalyst-core` must never depend on `catalyst-cli` or `catalyst-app`.
+- Plugin crates never depend on each other.
+- Only `catalyst-core/src/plugins.rs` may name a framework.
+
+## Purity is load-bearing
+
+```rust
+// ✅ planners are pure — no I/O, fully unit-testable with no SDK installed
+fn plan_install(&self, res: &Resolution, obs: &[Installation]) -> Result<Vec<Step>>
+fn env_contribution(&self, inst: &Installation) -> EnvContribution
+
+// ❌ never — providers describe work, they do not perform it
+async fn install(&self) -> Result<()> { download().await?; extract().await?; }
+```
+
+`cargo test` must pass with **no JDK, no Android SDK, no Node, and no network.** Any direct `std::fs`,
+`std::process::Command`, or HTTP call outside `catalyst-adapters` breaks this and will be rejected. Use the traits
+in `catalyst-ports`; use fakes from `catalyst-testkit` in tests.
+
+## Mutation
+
+Only the Apply engine mutates the machine. It journals every step and unwinds on failure. Downloads are verified
+before extraction, extracted to a temp dir, then **atomically renamed** into the store — a store entry either fully
+exists or does not.
+
+Never write global environment state. Never construct a `PATH` mutation for the user's shell.
+
+## Errors
+
+- Typed errors with stable codes: `CAT-E0142`. Codes are permanent once released — they appear in bug reports.
+- No `anyhow` bubbling to the frontend boundary.
+- Every error carries context: what was attempted, with what inputs, in which step of which plan.
+- Errors should propose a next action.
+- Panics are for invariant violations only, never for user input.
+
+## Concurrency
+
+Tokio multi-threaded. Store mutations serialise behind a per-store lock file. Child process output streams
+line-by-line into the event bus — never buffered to completion. Every long operation takes a `CancellationToken`,
+and cancelling must kill the whole process tree (job objects on Windows, process groups on Unix).
+
+## Style
+
+Edition 2021+, `rustfmt` defaults, `clippy -D warnings`. Public items documented. Prefer explicit types at API
+boundaries. Contract tests via the shared `toolchain_contract_tests!` suite for every `ToolchainProvider`.

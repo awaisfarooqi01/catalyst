@@ -1,0 +1,52 @@
+---
+description: Catalyst project-wide rules. Canonical instructions live in AGENTS.md at the repo root.
+alwaysApply: true
+---
+
+# Catalyst — always-on rules
+
+Canonical instructions: **`AGENTS.md`** in the repository root. Read it for full context and rationale.
+
+## Status: pre-implementation
+
+There is **no product code in this repository yet.** `docs/` is a specification for a system that has not been
+built. `catalyst doctor`, `catalyst rule new`, and the Rust types shown in the docs do not exist — they are
+designs.
+
+Do not scaffold crates or write feature code. If a request implies implementation, say the repository is
+pre-implementation, name the phase gate in `docs/ROADMAP.md`, and confirm intent first.
+
+Current phase work: documentation, API contract design, ADRs, and the four Phase 2 risk spikes.
+
+## What it is
+
+Cross-platform desktop app + CLI managing mobile dev environments: detect → acquire → pin → diagnose → repair →
+build. v1 = Expo, Android target, Windows/macOS/Linux. Rust core shared by a Tauri GUI and a single-binary CLI;
+React + TypeScript + Tailwind UI.
+
+## Non-negotiable rules
+
+Each traces to an ADR in `docs/adr/`. Several are the *default* pattern in this domain, which is why they are
+called out.
+
+1. **Never mutate global environment state** — no `setx`, no `export PATH=`, no `.zshrc` or registry writes.
+   Catalyst owns `~/.catalyst/` and builds the env per child process. (ADR 0002)
+2. **Never hardcode version tables** — they live in `data/compatibility/*.yaml`. (ADR 0010)
+3. **All I/O behind ports** — nothing outside `catalyst-adapters` touches `std::fs`, `std::process`, or HTTP.
+4. **Plan before apply** — planners are pure and return `Vec<Step>`; only Apply mutates. Repairs emit Plans. (ADR 0003)
+5. **Never auto-accept licenses** — `yes | sdkmanager --licenses` is forbidden. (ADR 0008)
+6. **No framework names in `catalyst-core`** — no `if is_expo()`. (ADR 0005)
+7. **Diagnostics are YAML rules first**, with positive and negative fixtures. (ADR 0004)
+8. **Nothing leaves the machine** without fail-closed redaction and explicit consent. (ADR 0012)
+9. **No GUI-only features** — CLI parity with `--json` is required.
+10. **No arbitrary shell execution** — no `Step::RunShellScript`, no `curl | sh`, anywhere including docs.
+
+## ADRs are binding
+
+Do not contradict an accepted ADR silently — flag the conflict. Do not edit an accepted ADR; supersede it with a
+new numbered record and update `docs/adr/README.md`.
+
+## Commits
+
+Conventional Commits with DCO sign-off (`git commit -s`). Scopes: `core` `store` `rules` `matrix` `cli` `ui`
+`adr` `data`.
